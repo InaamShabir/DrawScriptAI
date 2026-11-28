@@ -46,7 +46,7 @@
       "</div>" +
       '<div class="ds3d-stage"><canvas class="ds3d-canvas"></canvas>' +
         '<button type="button" class="ds3d-x" data-action="full" title="Exit fullscreen" aria-label="Exit fullscreen">' + I.close + "</button>" +
-        '<div class="ds3d-rec"><i></i>REC</div><div class="ds3d-toast"></div><div class="ds3d-bar"><i></i></div></div>' +
+        '<div class="ds3d-rec"><i></i>REC</div><div class="ds3d-toast"></div><div class="ds3d-quiz"></div><div class="ds3d-bar"><i></i></div></div>' +
       '<div class="ds3d-caption"></div>' +
       '<div class="ds3d-transport">' +
         '<button type="button" class="ds3d-tbtn" data-action="prev" title="Previous step" aria-label="Previous step">' + I.prev + "</button>" +
@@ -213,10 +213,39 @@
         pinch = d;
       }
     });
+    let down = null;
+    canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+    canvas.addEventListener("pointerup", (e) => {
+      if (!down || pts.size > 1) return;
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && Date.now() - down.t < 400) {
+        const r = canvas.getBoundingClientRect();
+        const n = engine.pick((e.clientX - r.left) * (engine.width / r.width), (e.clientY - r.top) * (engine.height / r.height));
+        if (n) toast(n.replace(/_/g, " "));
+      }
+      down = null;
+    });
     const up = (e) => { pts.delete(e.pointerId); pinch = 0; };
     canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
     canvas.addEventListener("dblclick", () => engine.resetCamera());
     canvas.addEventListener("wheel", (e) => { e.preventDefault(); engine.zoomBy(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
+
+    const quizEl = el.querySelector(".ds3d-quiz");
+    engine.onQuiz = (qz, done) => {
+      quizEl.innerHTML = "";
+      const h = document.createElement("div"); h.className = "q"; h.textContent = qz.q; quizEl.appendChild(h);
+      const fb = document.createElement("div"); fb.className = "fb";
+      qz.options.forEach((t, i) => {
+        const b = document.createElement("button"); b.textContent = t;
+        b.addEventListener("click", () => {
+          if (quizEl.dataset.done) return;
+          if (i + 1 === qz.correct) { quizEl.dataset.done = "1"; b.classList.add("ok"); fb.textContent = "Correct!"; setTimeout(done, 1300); }
+          else { b.classList.add("bad"); b.disabled = true; fb.textContent = "Not quite — try again."; }
+        });
+        quizEl.appendChild(b);
+      });
+      quizEl.appendChild(fb); delete quizEl.dataset.done; quizEl.classList.add("show");
+    };
+    engine.onQuizEnd = () => { quizEl.classList.remove("show"); quizEl.innerHTML = ""; };
 
     function goStep(k) {
       const n = engine.steps.length;

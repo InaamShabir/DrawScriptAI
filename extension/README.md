@@ -41,3 +41,7 @@ and the Studio URL. Everything saves instantly.
 - Camera views: `top`, `side`, `back`, `front`, `persp`, `iso`, `reset`.
 - Screens now **hold** before clearing (Hold screen: 2 s / 4 s / 7 s / wait for tap).
 - New ethane sample in the Lab.
+
+## v3.3
+- `quiz` command: lesson pauses for a tap-to-answer question (wrong answers let you retry).
+- Tap any named object on the canvas to see its name.

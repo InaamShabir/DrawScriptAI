@@ -70,6 +70,7 @@ AVAILABLE COMMANDS (wrap each inside \\( and \\)):
 - \\(methyl cx cy cz ux uy uz rot len=95 r=30 hr=18\\)  (a carbon with 3 hydrogens at true tetrahedral angles; ux uy uz = direction towards the bonded atom; rot = twist in degrees)
 - \\(quad x1 y1 z1 x2 y2 z2 x3 y3 z3 x4 y4 z4 color fill=rgba(...)\\)  (flat plane placed anywhere in 3D)
 - \\(caption "text" color\\)  (line pinned to the bottom of the screen; never moves with the camera)
+- \\(quiz "Question?" "Option A" "Option B" "Option C" correct=2\\)  (pauses so the learner can tap an answer; use ONE at the end of a lesson, never mid-screen)
 - \\(clear\\)  (wipe the screen; start every new idea with it)
 - \\(title "Short screen title" [color]\\)  (centered heading, use on every screen)
 - \\(incline x y width height color [flip]\\)  (right-triangle slope with angle label; x,y is the bottom-left corner)

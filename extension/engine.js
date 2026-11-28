@@ -550,6 +550,8 @@
       this.parts = null;
       this.currentStep = 0;
       this.onStep = () => {};
+      this.onQuiz = null;
+      this.onQuizEnd = null;
       this.onEnd = () => {};
       this.width = canvas.clientWidth || 560;
       this.height = canvas.clientHeight || 380;
@@ -655,6 +657,21 @@
       this.ctx.shadowBlur = 0;
       this.ctx.shadowColor = "transparent";
       this.ctx.setLineDash([]);
+    }
+
+    // Returns the name of the tagged object under a screen point (or "").
+    pick(sx, sy) {
+      let best = "", bd = 36;
+      for (const o of this.scene) {
+        if (!o.tag) continue;
+        let pts = o.points || o.samples;
+        if (!pts) { if (o.type === "bond") pts = [o.a, o.b]; else if (o.position) pts = [o.position]; else if (o.center) pts = [o.center]; }
+        if (!pts) continue;
+        this.xf = o.xf || null;
+        for (const q of pts) { const p = this.project(q); const d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; best = o.tag; } }
+      }
+      this.xf = null;
+      return best;
     }
 
     objDepth(o) {
@@ -1570,6 +1587,21 @@
         const t = stripQuotes(args[0] || "");
         const c = args.slice(1).find((x) => isColor(x)) || "#22d3ee";
         await this.exec('text 400 108 "' + t + '" ' + c + ' font="26px sans-serif" align=center hud');
+        return;
+      }
+      if (name === "quiz") {
+        // quiz "Question?" "Option A" "Option B" ["Option C"...] correct=2  - pauses until the learner answers
+        const q = stripQuotes(args[0] || "");
+        const opts = []; let correct = 1;
+        for (const a of args.slice(1)) {
+          const m = /^correct=(\d+)$/i.exec(String(a));
+          if (m) correct = parseInt(m[1], 10); else opts.push(stripQuotes(a));
+        }
+        if (this.instant || !this.onQuiz || opts.length < 2) return;
+        const rid = this.runId; let done = false;
+        this.onQuiz({ q, options: opts, correct }, () => { done = true; });
+        while (!done && !this.stopped && rid === this.runId) await new Promise((r) => setTimeout(r, 80));
+        if (this.onQuizEnd) this.onQuizEnd();
         return;
       }
       if (name === "caption") {

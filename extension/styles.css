@@ -112,3 +112,11 @@ html.ds3d-lock { overflow: hidden; }
   .ds3d-overlay.tools-open:not(.fullscreen) .ds3d-tools { display: flex; max-height: 34vh; overflow-y: auto; }
   .ds3d-overlay.embedded .ds3d-tools { display: flex !important; }
 }
+
+.ds3d-quiz{position:absolute;left:8px;right:8px;bottom:8px;display:none;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:rgba(15,23,42,.94);border:1px solid #334155;color:#e2e8f0;z-index:5}
+.ds3d-quiz.show{display:flex}
+.ds3d-quiz .q{font:600 15px/1.3 system-ui,sans-serif}
+.ds3d-quiz button{all:unset;box-sizing:border-box;padding:10px 12px;border-radius:10px;background:#1e293b;border:1px solid #475569;font:14px system-ui,sans-serif;cursor:pointer}
+.ds3d-quiz button.ok{background:#14532d;border-color:#22c55e}
+.ds3d-quiz button.bad{background:#450a0a;border-color:#ef4444;opacity:.7}
+.ds3d-quiz .fb{font:13px system-ui,sans-serif;color:#93c5fd;min-height:16px}
