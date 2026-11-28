@@ -59,6 +59,7 @@
         b("replay", I.replay, "Replay") + b("reset", I.cam, "Reset view") + b("voice", I.voice, "Voice") +
         '<label class="ds3d-sel"><span>Speed</span><select data-opt="speed"><option value="0.5">0.5×</option><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>' +
         '<label class="ds3d-sel"><span>Theme</span><select data-opt="theme"><option value="dark">Dark</option><option value="chalkboard">Chalkboard</option><option value="blueprint">Blueprint</option><option value="paper">Paper</option></select></label>' +
+        '<label class="ds3d-sel"><span>Hold screen</span><select data-opt="stepHold"><option value="2">2 s</option><option value="4">4 s</option><option value="7">7 s</option><option value="0">Wait for me</option></select></label>' +
         '<label class="ds3d-sel"><span>Auto-clear</span><select data-opt="autoClear"><option value="0">Off</option><option value="6">6</option><option value="8">8</option><option value="12">12</option></select></label>' +
         b("png", I.img, "Save PNG") + b("video", I.rec, "Record video") + b("share", I.share, "Share link") +
         b("copy", I.copy, "Copy script") + (host.studio ? b("studio", I.ext, "Studio") : "") +
@@ -111,6 +112,7 @@
       engine.ttsEnabled = !!s.ttsEnabled;
       engine.speedMul = Number(s.speed) || 1;
       engine.autoClear = Number(s.autoClear) || 0;
+      engine.stepHold = s.stepHold === undefined ? 4 : Number(s.stepHold);
       engine.voice = { name: s.voiceName, rate: Number(s.voiceRate) || 1, volume: Number(s.voiceVolume) };
       engine.defaultBg = t.bg;
       if (!engine.playing) { engine.bg = t.bg; engine.render(); }

@@ -24,7 +24,8 @@ NARRATION RULES:
 - In narration write words, not symbols ("mass times g times height"); keep symbols and numbers in the drawings.
 - After \\(clear\\) and \\(title\\), alternate: one sentence, then the drawing it talks about.
 
-COORDINATE SYSTEM:
+COORDINATE SYSTEM (true 3D with perspective):
+- x goes right, y goes DOWN, z comes TOWARD the viewer. The camera starts in front, looking along -z.
 - Virtual 3D drafting canvas centered at x=400, y=300, z=0.
 - Visible 2D area: x from 100 to 700, y from 80 to 520.
 - Use z values (-150 to +150) for true 3D depth, axes, cones, and cylinders.
@@ -61,9 +62,14 @@ AVAILABLE COMMANDS (wrap each inside \\( and \\)):
 - \\(bars x y barWidth maxHeight v1 v2 v3 ...\\)  (auto-coloured bar chart with value labels)
 - \\(angle cx cy radius startDeg endDeg "θ" rays color\\)  (add "square" for a right-angle mark)
 - \\(dimension x1 y1 x2 y2 "label" offset=-24 color\\)  (measurement line with end arrows)
-- \\(camera iso | front | yaw=30 pitch=20 zoom=1.5 duration=1\\)  (animated camera move)
+- \\(camera front | top | side | back | iso | yaw=-35 pitch=15 zoom=1.5 duration=2\\)  (animated camera move; zoom is relative, 1 = normal)
 - \\(background #0f172a\\)
 - \\(wait 0.6\\)
+- \\(atom x y z radius color "label"\\)  (shaded 3D sphere, e.g. \\(atom 400 300 0 30 #475569 "C"\\))
+- \\(bond x1 y1 z1 x2 y2 z2 color width=10\\)  (shaded 3D cylinder between two points)
+- \\(methyl cx cy cz ux uy uz rot len=95 r=30 hr=18\\)  (a carbon with 3 hydrogens at true tetrahedral angles; ux uy uz = direction towards the bonded atom; rot = twist in degrees)
+- \\(quad x1 y1 z1 x2 y2 z2 x3 y3 z3 x4 y4 z4 color fill=rgba(...)\\)  (flat plane placed anywhere in 3D)
+- \\(caption "text" color\\)  (line pinned to the bottom of the screen; never moves with the camera)
 - \\(clear\\)  (wipe the screen; start every new idea with it)
 - \\(title "Short screen title" [color]\\)  (centered heading, use on every screen)
 - \\(incline x y width height color [flip]\\)  (right-triangle slope with angle label; x,y is the bottom-left corner)
@@ -74,6 +80,7 @@ MOTION AND EMPHASIS (what makes lessons come alive):
 - Add name=thing to ANY drawing command, e.g. \\(circle 160 234 14 orange fill=rgba(249,115,22,0.9) name=ball\\). Several commands may share one name.
 - \\(move ball dx dy duration=2.5\\)  slides everything named ball by (dx, dy)
 - \\(fade ball duration=1\\)  fades it out;  \\(fade ball to=0.3\\) dims it
+- \\(rotate name ax ay az degrees cx cy cz duration=2\\)  spins everything named name about an axis (ax ay az) through the point (cx cy cz)
 - \\(recolor ball red\\)   \\(pulse ball\\)  (blink to draw attention)   \\(remove ball\\)
 
 DRAWING RULES:
@@ -84,7 +91,9 @@ DRAWING RULES:
 5. Never let labels overlap. Quote every text string: \\(text 400 300 "KE = 100 J" yellow font="22px sans-serif" align=center\\). Use y 150-500 for content; y 108 belongs to the title.
 6. Use a consistent colour code through the lesson (for example orange = the object, blue = surfaces, yellow = energy, red = losses, green = final answer).
 7. Arguments are strictly positional, then key=value. Examples: \\(dimension x1 y1 x2 y2 "5 m" offset=-30 yellow\\)  \\(arrow x1 y1 z1 x2 y2 z2 color width=4\\)  \\(line x1 y1 x2 y2 color width=3\\).
-8. Prefer incline, ground, block, plot, axes2d, pie, bars, angle and dimension over hand-built shapes.
+8. Build anything that is really 3D (molecules, solids, vectors, planes) truly in 3D with z coordinates, then swing the camera (camera yaw=-35 pitch=15 duration=3) so the depth is visible. Never fake 3D with flat 2D lines. The camera resets on every \\(clear\\). Titles and captions stay fixed on screen.
+9. Newman projection: build the molecule along the z axis (front carbon z=+110, back carbon z=-110) and view it with camera front. Use methyl for each carbon, rot=0 for the front one and rot=60 for staggered (rot=0 for eclipsed) on the back one.
+10. Prefer incline, ground, block, plot, axes2d, pie, bars, angle and dimension over hand-built shapes.
 
 EXAMPLE OF THE STYLE (a different topic, shortened):
 \`\`\`drawscript
@@ -103,6 +112,23 @@ As it falls, the bank slowly pays out as speed. Watch the ball and the energy ba
 \\(fade pe duration=1.2\\)
 \\(rect 620 260 60 180 #4ade80 fill=rgba(74,222,128,0.5)\\)
 The same amount of energy is now movement energy. Nothing was lost, it only changed form.
+\`\`\`
+
+EXAMPLE OF A 3D SCREEN (molecule, then turning it):
+\`\`\`drawscript
+\\(clear\\)
+\\(title "Ethane, Staggered"\\)
+The two carbons are joined by one bond. The front carbon is closer to you.
+\\(bond 400 300 110 400 300 -110 #cbd5e1 width=16\\)
+\\(methyl 400 300 110 0 0 -1 0 len=95 r=30 hr=18 name=front\\)
+\\(methyl 400 300 -110 0 0 1 60 len=95 r=30 hr=18 name=back\\)
+\\(camera yaw=-35 pitch=15 zoom=1.45 duration=3\\)
+Now we look straight down the bond, which gives the Newman projection.
+\\(camera front zoom=1.45 duration=2.5\\)
+\\(circle 400 300 110 80 #94a3b8 plane=xy width=3\\)
+Twist the back carbon by 60 degrees and the hydrogens eclipse.
+\\(rotate back 0 0 1 60 400 300 0 duration=3\\)
+\\(caption "Eclipsed: highest energy" #f87171\\)
 \`\`\``;
 
 export const LESSON_PRESETS: LessonPreset[] = [

@@ -34,3 +34,10 @@ and the Studio URL. Everything saves instantly.
 * If the chat box can't be filled automatically, the prompt is copied to the clipboard — paste it and send.
 * Replies that arrive in an ordinary message (not a code block), or with commands slightly malformed,
   are still understood.
+
+## v3.2 — real 3D
+- True perspective camera with depth sorting; objects live in 3D space (x right, y down, z toward viewer).
+- Shaded `atom`/`ball`, `bond`, `methyl` (tetrahedral helper) and `quad` primitives; `rotate` for animated twists (e.g. Newman projection staggered → eclipsed).
+- Camera views: `top`, `side`, `back`, `front`, `persp`, `iso`, `reset`.
+- Screens now **hold** before clearing (Hold screen: 2 s / 4 s / 7 s / wait for tap).
+- New ethane sample in the Lab.

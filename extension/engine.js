@@ -539,6 +539,10 @@
       this.voice = { name: "", rate: 1, volume: 1 };
       this.defaultBg = "#030712";
       this.autoClear = 0;
+      this.persp = true;
+      this.camDist = 1100;
+      this.stepHold = 3;
+      this.xf = null;
       this.runId = 0;
       this.paused = false;
       this.instant = false;
@@ -619,11 +623,19 @@
       return { x: cr * x1 - sr * y2, y: sr * x1 + cr * y2, z: z2 };
     }
 
+    // Object transform (set by move / rotate): p' = M p + t
+    applyXf(p) {
+      const xf = this.xf;
+      if (!xf) return p;
+      const M = xf.M, t = xf.t, x = p.x, y = p.y, z = p.z || 0;
+      return { x: M[0] * x + M[1] * y + M[2] * z + t[0], y: M[3] * x + M[4] * y + M[5] * z + t[1], z: M[6] * x + M[7] * y + M[8] * z + t[2] };
+    }
+
     project(p) {
-      const off = this.off;
-      if (off) p = { x: p.x + off.x, y: p.y + off.y, z: (p.z || 0) + off.z };
-      const c = this.worldToCamera(p);
-      return { x: this.width / 2 + c.x * this.camera.zoom, y: this.height / 2 + c.y * this.camera.zoom, depth: c.z };
+      const c = this.worldToCamera(this.applyXf(p));
+      // Perspective: things nearer the viewer (larger depth) get bigger. z = 0 stays at scale 1.
+      const k = this.persp ? clamp(this.camDist / Math.max(60, this.camDist - c.z), 0.35, 3) : 1;
+      return { x: this.width / 2 + c.x * this.camera.zoom * k, y: this.height / 2 + c.y * this.camera.zoom * k, depth: c.z, k };
     }
 
     applyStyle(s) {
@@ -643,6 +655,35 @@
       this.ctx.shadowBlur = 0;
       this.ctx.shadowColor = "transparent";
       this.ctx.setLineDash([]);
+    }
+
+    objDepth(o) {
+      let pts = o.points || o.samples;
+      if (!pts) {
+        if (o.paths) { pts = []; for (const p of o.paths) for (const q of p.points) pts.push(q); }
+        else if (o.type === "bond") pts = [o.a, o.b];
+        else if (o.position) pts = [o.position];
+        else if (o.center) pts = [o.center];
+      }
+      if (!pts || !pts.length) return 0;
+      const step = Math.max(1, Math.floor(pts.length / 6));
+      let sum = 0, n = 0;
+      for (let i = 0; i < pts.length; i += step) { sum += this.project(pts[i]).depth; n++; }
+      return sum / n;
+    }
+
+    parseRgb(color) {
+      const cx = this.ctx;
+      cx.save(); cx.fillStyle = "#000"; cx.fillStyle = String(color || "#fff");
+      const v = cx.fillStyle; cx.restore();
+      if (v[0] === "#") { const h = v.length === 4 ? v.replace(/./g, (c, i) => (i ? c + c : c)) : v; return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+      const m = /rgba?\(([^)]+)\)/.exec(v);
+      if (m) { const a = m[1].split(",").map(Number); return [a[0], a[1], a[2]]; }
+      return [255, 255, 255];
+    }
+
+    mixRgb(c, to, f) {
+      return "rgb(" + Math.round(c[0] + (to[0] - c[0]) * f) + "," + Math.round(c[1] + (to[1] - c[1]) * f) + "," + Math.round(c[2] + (to[2] - c[2]) * f) + ")";
     }
 
     drawPath(points, progress, closed, style) {
@@ -670,13 +711,71 @@
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       this.ctx.fillStyle = this.bg;
       this.ctx.fillRect(0, 0, this.width, this.height);
-      for (const obj of this.scene) { this.off = obj.offset || null; this.renderObj(obj); }
-      this.off = null;
+      const order = this.scene.map((obj, i) => {
+        this.xf = obj.xf || null;
+        return { obj, i, text: obj.type === "text" ? 1 : 0, d: this.objDepth(obj) };
+      });
+      order.sort((a, b) => a.text - b.text || (Math.abs(a.d - b.d) < 0.5 ? a.i - b.i : a.d - b.d));
+      for (const it of order) { this.xf = it.obj.xf || null; this.renderObj(it.obj); }
+      this.xf = null;
       this.resetStyle();
     }
 
     renderObj(o) {
       const p = o.progress ?? 1;
+      if (o.type === "ball") {
+        const pt = this.project(o.position);
+        const r = Math.max(0.5, o.radius * pt.k * this.camera.zoom * p);
+        const fog = clamp(1 + pt.depth / 1800, 0.55, 1);
+        const base = this.parseRgb(o.color).map((v) => v * fog);
+        const cx = this.ctx;
+        cx.save();
+        cx.globalAlpha = o.opacity == null ? 1 : o.opacity;
+        // soft contact shadow so objects feel anchored in space
+        const g = cx.createRadialGradient(pt.x - r * 0.38, pt.y - r * 0.42, r * 0.08, pt.x, pt.y, r);
+        g.addColorStop(0, this.mixRgb(base, [255, 255, 255], 0.78));
+        g.addColorStop(0.3, this.mixRgb(base, [255, 255, 255], 0.2));
+        g.addColorStop(0.75, this.mixRgb(base, [0, 0, 0], 0.12));
+        g.addColorStop(1, this.mixRgb(base, [0, 0, 0], 0.62));
+        cx.fillStyle = g;
+        cx.beginPath(); cx.arc(pt.x, pt.y, r, 0, Math.PI * 2); cx.fill();
+        cx.lineWidth = Math.max(0.5, r * 0.04); cx.strokeStyle = "rgba(0,0,0,0.35)"; cx.stroke();
+        if (o.label && p >= 0.6) {
+          const lum = 0.299 * base[0] + 0.587 * base[1] + 0.114 * base[2];
+          cx.fillStyle = lum > 150 ? "#0f172a" : "#ffffff";
+          cx.font = "700 " + Math.max(9, r * (o.label.length > 2 ? 0.62 : 0.95)) + "px sans-serif";
+          cx.textAlign = "center"; cx.textBaseline = "middle";
+          cx.fillText(o.label, pt.x, pt.y + r * 0.04);
+        }
+        cx.restore();
+        return;
+      }
+      if (o.type === "bond") {
+        const A = this.project(o.a), B0 = this.project(o.b);
+        const B = { x: A.x + (B0.x - A.x) * p, y: A.y + (B0.y - A.y) * p, k: A.k + (B0.k - A.k) * p, depth: A.depth + (B0.depth - A.depth) * p };
+        const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy);
+        if (len < 0.5) return;
+        const nx = -dy / len, ny = dx / len;
+        const wA = o.width * A.k * this.camera.zoom, wB = o.width * B.k * this.camera.zoom;
+        const fog = clamp(1 + (A.depth + B.depth) / 3600, 0.55, 1);
+        const base = this.parseRgb(o.color).map((v) => v * fog);
+        const cx = this.ctx, mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, mw = (wA + wB) / 4;
+        cx.save();
+        const g = cx.createLinearGradient(mx - nx * mw, my - ny * mw, mx + nx * mw, my + ny * mw);
+        g.addColorStop(0, this.mixRgb(base, [0, 0, 0], 0.55));
+        g.addColorStop(0.32, this.mixRgb(base, [255, 255, 255], 0.55));
+        g.addColorStop(0.6, this.mixRgb(base, [255, 255, 255], 0.0));
+        g.addColorStop(1, this.mixRgb(base, [0, 0, 0], 0.6));
+        cx.fillStyle = g;
+        cx.beginPath();
+        cx.moveTo(A.x + nx * wA / 2, A.y + ny * wA / 2);
+        cx.lineTo(B.x + nx * wB / 2, B.y + ny * wB / 2);
+        cx.lineTo(B.x - nx * wB / 2, B.y - ny * wB / 2);
+        cx.lineTo(A.x - nx * wA / 2, A.y - ny * wA / 2);
+        cx.closePath(); cx.fill();
+        cx.restore();
+        return;
+      }
       if (o.type === "line" || o.type === "path") {
         this.drawPath(o.points, p, Boolean(o.closed), o.style);
         if (o.arrow && p >= 1) {
@@ -766,11 +865,16 @@
           this.resetStyle();
         }
       } else if (o.type === "text") {
-        const pt = this.project(o.position);
+        // hud text stays fixed on screen (titles, captions); other text lives in the 3D scene and gets perspective size.
+        const hudZoom = 0.72;
+        const pt = o.hud
+          ? { x: this.width / 2 + (o.position.x - 400) * hudZoom, y: this.height / 2 + (o.position.y - 300) * hudZoom, k: 1 }
+          : this.project(o.position);
+        const fs = o.hud ? hudZoom : this.camera.zoom * (pt.k || 1);
         this.ctx.save();
         this.ctx.globalAlpha = o.opacity * p;
         this.ctx.fillStyle = o.color;
-        this.ctx.font = String(o.font).replace(/(\d+(?:\.\d+)?)px/g, (_, v) => Number(v) * this.camera.zoom + "px");
+        this.ctx.font = String(o.font).replace(/(\d+(?:\.\d+)?)px/g, (_, v) => Number(v) * fs + "px");
         this.ctx.textAlign = o.align;
         this.ctx.fillText(o.text, pt.x, pt.y);
         this.ctx.restore();
@@ -1255,6 +1359,11 @@
           for (const token of args) {
             const lower = String(token).toLowerCase();
             if (lower === "iso") { to.yaw = -0.58; to.pitch = 0.36; to.roll = 0; }
+            else if (lower === "top") { to.yaw = 0; to.pitch = Math.PI / 2 - 0.03; to.roll = 0; }
+            else if (lower === "side") { to.yaw = -Math.PI / 2; to.pitch = 0; to.roll = 0; }
+            else if (lower === "back") { to.yaw = Math.PI; to.pitch = 0; to.roll = 0; }
+            else if (lower === "flat") { this.persp = false; to.roll = this.camera.roll; }
+            else if (lower === "persp") { this.persp = true; to.roll = this.camera.roll; }
             else if (lower === "front" || lower === "reset") {
               to.yaw = 0; to.pitch = 0; to.roll = 0;
               if (lower === "reset") to.zoom = 0.72;
@@ -1282,7 +1391,7 @@
       const nt = toks.find((t) => /^name=/i.test(String(t)));
       if (!toks.length) return;
       const head = String(toks[0]).toLowerCase();
-      if (head === "move" || head === "fade" || head === "recolor" || head === "remove" || head === "pulse") {
+      if (head === "move" || head === "rotate" || head === "fade" || head === "recolor" || head === "remove" || head === "pulse") {
         return this.execAction(head, toks.slice(1));
       }
       if (!nt) return this.execCore(cmdStr);
@@ -1338,10 +1447,34 @@
         }
         this.render(); return;
       }
+      const ident = () => ({ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] });
+      const xfOf = (o) => (o.xf ? { M: o.xf.M.slice(), t: o.xf.t.slice() } : ident());
       if (action === "move") {
-        const d = { x: nums[0] || 0, y: nums[1] || 0, z: nums[2] || 0 };
-        const from = targets.map((o) => Object.assign({ x: 0, y: 0, z: 0 }, o.offset));
-        await this.tween(dur, (t) => targets.forEach((o, k) => { o.offset = { x: from[k].x + d.x * t, y: from[k].y + d.y * t, z: from[k].z + d.z * t }; }));
+        const d = [nums[0] || 0, nums[1] || 0, nums[2] || 0];
+        const from = targets.map(xfOf);
+        await this.tween(dur, (t) => targets.forEach((o, k) => { o.xf = { M: from[k].M, t: [from[k].t[0] + d[0] * t, from[k].t[1] + d[1] * t, from[k].t[2] + d[2] * t] }; }));
+        return;
+      }
+      if (action === "rotate") {
+        // rotate NAME ax ay az degrees [cx cy cz] [duration=2]  - spin about an axis through a centre point
+        let ax = nums[0] || 0, ay = nums[1] || 0, az = nums[2] || 0;
+        const deg = nums[3] || 0;
+        const c = [nums[4] ?? 400, nums[5] ?? 300, nums[6] ?? 0];
+        const n = Math.hypot(ax, ay, az) || 1; ax /= n; ay /= n; az /= n;
+        const from = targets.map(xfOf);
+        await this.tween(dur, (t) => {
+          const th = deg * DEG * t, co = Math.cos(th), si = Math.sin(th), v = 1 - co;
+          const R = [co + ax * ax * v, ax * ay * v - az * si, ax * az * v + ay * si, ay * ax * v + az * si, co + ay * ay * v, ay * az * v - ax * si, az * ax * v - ay * si, az * ay * v + ax * si, co + az * az * v];
+          const Rc = [R[0] * c[0] + R[1] * c[1] + R[2] * c[2], R[3] * c[0] + R[4] * c[1] + R[5] * c[2], R[6] * c[0] + R[7] * c[1] + R[8] * c[2]];
+          targets.forEach((o, k) => {
+            const f = from[k], M = f.M;
+            const nM = [R[0] * M[0] + R[1] * M[3] + R[2] * M[6], R[0] * M[1] + R[1] * M[4] + R[2] * M[7], R[0] * M[2] + R[1] * M[5] + R[2] * M[8],
+              R[3] * M[0] + R[4] * M[3] + R[5] * M[6], R[3] * M[1] + R[4] * M[4] + R[5] * M[7], R[3] * M[2] + R[4] * M[5] + R[5] * M[8],
+              R[6] * M[0] + R[7] * M[3] + R[8] * M[6], R[6] * M[1] + R[7] * M[4] + R[8] * M[7], R[6] * M[2] + R[7] * M[5] + R[8] * M[8]];
+            const t0 = f.t;
+            o.xf = { M: nM, t: [R[0] * t0[0] + R[1] * t0[1] + R[2] * t0[2] + c[0] - Rc[0], R[3] * t0[0] + R[4] * t0[1] + R[5] * t0[2] + c[1] - Rc[1], R[6] * t0[0] + R[7] * t0[1] + R[8] * t0[2] + c[2] - Rc[2]] };
+          });
+        });
         return;
       }
       if (action === "fade") {
@@ -1369,11 +1502,81 @@
       while (idx < args.length && isNumberToken(args[idx])) { nums.push(toNum(args[idx])); idx++; }
       const style = createStyle(args.slice(idx));
 
-      if (name === "clear") { this.clear(); return; }
+      if (name === "clear") { this.clear(); this.resetCamera(); return; }
+      if (name === "atom" || name === "ball") {
+        // atom x y z radius color ["label"]   (also: atom x y radius ...)
+        let x = nums[0], y = nums[1], z = 0, r = 24;
+        if (nums.length >= 4) { z = nums[2]; r = nums[3]; } else if (nums.length === 3) r = nums[2];
+        const rest = args.slice(idx);
+        const label = rest.find((t) => /^["']/.test(t));
+        const color = rest.find((t) => isColor(t)) || "#94a3b8";
+        await this.animate({ type: "ball", position: point3(x, y, z), radius: r, color, label: label ? stripQuotes(label) : "", opacity: 1 }, 0.45 / style.speed);
+        return;
+      }
+      if (name === "bond") {
+        // bond x1 y1 z1 x2 y2 z2 [color] [width=9]
+        let a, b;
+        if (nums.length >= 6) { a = point3(nums[0], nums[1], nums[2]); b = point3(nums[3], nums[4], nums[5]); }
+        else { a = point3(nums[0], nums[1], 0); b = point3(nums[2], nums[3], 0); }
+        const rest = args.slice(idx);
+        const color = rest.find((t) => isColor(t)) || "#cbd5e1";
+        const wt = rest.find((t) => /^width=/i.test(t));
+        await this.animate({ type: "bond", a, b, color, width: wt ? toNum(wt.slice(6), 9) : 9 }, 0.35 / style.speed);
+        return;
+      }
+      if (name === "methyl") {
+        // methyl cx cy cz ux uy uz rotDeg [len=62] [r=22] [hr=13] [color=#475569]
+        // A carbon with three hydrogens at tetrahedral angles. (ux,uy,uz) points toward the bond to the other atom;
+        // rot is the screen-clockwise angle of the first hydrogen measured from "up".
+        const [cx, cy, cz, ux0, uy0, uz0, rot = 0] = nums;
+        const kv = {};
+        let carbonColor = "#475569", hColor = "#f8fafc";
+        for (const t of args.slice(idx)) {
+          const m = /^([a-z]+)=(.*)$/i.exec(String(t));
+          if (m) kv[m[1].toLowerCase()] = m[2];
+        }
+        if (kv.color) carbonColor = kv.color;
+        const bl = toNum(kv.len, 62), cr = toNum(kv.r, 22), hr = toNum(kv.hr, 13);
+        const un = Math.hypot(ux0, uy0, uz0) || 1, u = [ux0 / un, uy0 / un, uz0 / un];
+        const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+        let up = [0, -1, 0];
+        let e2 = [up[0] - dot(up, u) * u[0], up[1] - dot(up, u) * u[1], up[2] - dot(up, u) * u[2]];
+        if (Math.hypot(e2[0], e2[1], e2[2]) < 1e-3) e2 = [0, 0, -1];
+        e2 = norm(e2);
+        let e1 = norm(cross(e2, u));
+        if (e1[0] < 0) e1 = [-e1[0], -e1[1], -e1[2]];
+        const f = (v) => v.toFixed(1);
+        for (let i = 0; i < 3; i++) {
+          const a = (rot + 120 * i) * DEG;
+          const w = [e2[0] * Math.cos(a) + e1[0] * Math.sin(a), e2[1] * Math.cos(a) + e1[1] * Math.sin(a), e2[2] * Math.cos(a) + e1[2] * Math.sin(a)];
+          const h = [-0.3338 * u[0] + 0.9426 * w[0], -0.3338 * u[1] + 0.9426 * w[1], -0.3338 * u[2] + 0.9426 * w[2]];
+          const hx = cx + h[0] * bl, hy = cy + h[1] * bl, hz = cz + h[2] * bl;
+          await this.exec("bond " + [cx, cy, cz, hx, hy, hz].map(f).join(" ") + " #e2e8f0 width=8 4x");
+          await this.exec("atom " + [hx, hy, hz, hr].map(f).join(" ") + " " + hColor + ' "H" 4x');
+        }
+        await this.exec("atom " + [cx, cy, cz, cr].map(f).join(" ") + " " + carbonColor + ' "C" 2x');
+        return;
+      }
+      if (name === "quad") {
+        // quad x1 y1 z1 x2 y2 z2 x3 y3 z3 x4 y4 z4 color fill=rgba(...)   a flat plane placed anywhere in 3D
+        if (nums.length < 12) throw new Error("quad requires 4 corner points (x y z each)");
+        const pts = [0, 3, 6, 9].map((i) => point3(nums[i], nums[i + 1], nums[i + 2]));
+        await this.animate({ type: "path", points: pts, closed: true, style }, 0.8 / style.speed);
+        return;
+      }
       if (name === "title") {
         const t = stripQuotes(args[0] || "");
         const c = args.slice(1).find((x) => isColor(x)) || "#22d3ee";
-        await this.exec('text 400 108 "' + t + '" ' + c + ' font="26px sans-serif" align=center');
+        await this.exec('text 400 108 "' + t + '" ' + c + ' font="26px sans-serif" align=center hud');
+        return;
+      }
+      if (name === "caption") {
+        // caption "text" [color]  - a line of text pinned to the bottom of the screen
+        const t = stripQuotes(args[0] || "");
+        const c = args.slice(1).find((x) => isColor(x)) || "#e2e8f0";
+        await this.exec('text 400 492 "' + t + '" ' + c + ' font="19px sans-serif" align=center hud');
         return;
       }
       if (name === "block") {
@@ -1489,13 +1692,15 @@
         const x = toNum(args[0]), y = toNum(args[1]), text = stripQuotes(args[2]);
         let z = 0, st = 3;
         if (isNumberToken(args[3])) { z = toNum(args[3]); st = 4; }
-        let color = "#fff", font = "20px sans-serif", align = "left";
+        let color = "#fff", font = "20px sans-serif", align = "left", hud = false;
         for (const t of args.slice(st)) {
-          if (isColor(t)) color = t;
+          if (/^hud$/i.test(t)) hud = true;
+          else if (isColor(t)) color = t;
           else if (t.startsWith("font=")) font = stripQuotes(t.slice(5));
           else if (t.startsWith("align=")) align = t.slice(6);
         }
-        const to = { type: "text", position: point3(x, y, z), text, color, font, align, opacity: 1 };
+        const to = { type: "text", position: point3(x, y, z), text, color, font, align, opacity: 1, hud };
+        if (hud) { await this.animate(to, 0.3); return; }
         this.avoidOverlap(to);
         await this.animate(to, 0.3);
       } else if (name === "highlight") {
@@ -1509,6 +1714,19 @@
         const cols = Math.floor(nums.length >= 6 ? nums[5] : nums[4]);
         await this.animate({ type: "grid", x, y, z, cell, rows, cols, style }, 0.4);
       }
+    }
+
+    // Lets the learner look at a finished screen before it is cleared.
+    async holdScreen(alive) {
+      if (!this.stepHold) {
+        this.paused = true;
+        this.onStatus("Tap ▶ when you are ready for the next screen");
+        this.onStep(this.currentStep, this.steps.length);
+        while (this.paused && alive()) await new Promise((r) => setTimeout(r, 80));
+        return;
+      }
+      let ms = (this.stepHold * 1000) / (this.speedMul || 1);
+      while (ms > 0 && alive()) { await new Promise((r) => setTimeout(r, 60)); if (!this.paused) ms -= 60; }
     }
 
     // Splits a script into parts and into "steps" (a new step starts at every clear).
@@ -1573,12 +1791,19 @@
         return k;
       };
       const alive = () => !this.stopped && rid === this.runId;
+      let drawnSince = 0;
       for (let i = 0; i < this.parts.length; i++) {
         if (!alive()) break;
         const part = this.parts[i];
         this.instant = i < startAt;
         while (this.paused && alive()) await new Promise((r) => setTimeout(r, 80));
         if (!alive()) break;
+        if (i === startAt) drawnSince = 0;
+        if (!this.instant && part.type === "draw" && /^clear\b/i.test(part.command) && i > 0 && drawnSince > 0) {
+          await this.holdScreen(alive);
+          if (!alive()) break;
+        }
+        if (part.type === "draw") { if (/^clear\b/i.test(part.command)) drawnSince = 0; else if (!/^(wait|camera|background)\b/i.test(part.command)) drawnSince++; }
         const k = stepOf(i);
         if (k !== this.currentStep || i === startAt) { this.currentStep = k; this.onStep(k, this.steps.length); }
         if (part.type === "speech") {

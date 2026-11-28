@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const DEFAULTS = {
-    autoDraw: true, autoSend: true, ttsEnabled: true, voiceName: "", voiceRate: 1, voiceVolume: 1, speed: 1, autoClear: 8,
+    autoDraw: true, autoSend: true, ttsEnabled: true, voiceName: "", voiceRate: 1, voiceVolume: 1, speed: 1, stepHold: 4, autoClear: 8,
     theme: "dark", captions: true, overlayMode: "floating", level: "auto", length: "medium", subject: "any", language: "English",
     extra: "", appUrl: "", provider: "gemini", apiKey: "", model: ""
   };
@@ -122,7 +122,10 @@
     } finally { $("go").disabled = false; }
   }
   $("go").onclick = generate;
-  $("sample").onclick = () => show(window.DrawScriptSample.script);
+  window.DrawScriptSamples.forEach((smp) => {
+    const b = document.createElement("button"); b.className = "ghost"; b.textContent = "▶ " + smp.title;
+    b.onclick = () => show(smp.script); $("samples2").appendChild(b);
+  });
   $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) generate(); });
   SAMPLES.forEach((s) => { const b = document.createElement("button"); b.textContent = s; b.onclick = () => { $("q").value = s; }; $("samples").appendChild(b); });
 

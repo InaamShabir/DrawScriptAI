@@ -12,6 +12,7 @@
     voiceRate: 1,
     voiceVolume: 1,
     speed: 1,              // animation speed multiplier
+    stepHold: 4,           // seconds a finished screen stays before the next one (0 = wait for tap)
     autoClear: 8,          // wipe the screen before the next idea once it holds this many objects (0 = off)
     theme: "dark",         // dark | chalkboard | blueprint | paper
     captions: true,
@@ -63,7 +64,7 @@
   // ---------- detection ----------
   function hasDraw(text) {
     if (!text) return false;
-    return /\\\(\s*(?:point|dot|line|arrow|doublearrow|circle|ellipse|arc|rect|rectangle|roundrect|triangle|polygon|polyline|quadratic|bezier|cubic|cylinder|cone|text|label|highlight|cross|bracket|grid|axes|axes2d|plot|function|pie|bars|angle|dimension|numberline|sphere|cube|box|pyramid|helix|spiral|star|ngon|regular|pentagon|hexagon|heptagon|octagon|camera|background|image|clear|wait|title|incline|ground|block|move|fade|recolor|pulse)\b/i.test(repair(text));
+    return /\\\(\s*(?:point|dot|line|arrow|doublearrow|circle|ellipse|arc|rect|rectangle|roundrect|triangle|polygon|polyline|quadratic|bezier|cubic|cylinder|cone|text|label|highlight|cross|bracket|grid|axes|axes2d|plot|function|pie|bars|angle|dimension|numberline|sphere|cube|box|pyramid|helix|spiral|star|ngon|regular|pentagon|hexagon|heptagon|octagon|camera|background|image|clear|wait|title|incline|ground|block|move|fade|recolor|pulse|atom|bond|methyl|quad|rotate|caption)\b/i.test(repair(text));
   }
 
   function extractText(root) {
